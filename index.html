@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Heat Duel 1.0</title>
+<meta name="description" content="A 3D mech fighting game in the browser. 61 transforming mechs, 7 arenas, a scrapper run and giant hunts, all on one heat bar.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;800&family=Saira:wght@400;600&display=swap">
+<style>
+:root{--ink:#1c2023;--panel:#343d40;--mute:#c6ced0;--hot:#ff5b45;--sun:#ffd23f;--tint:#24413e;--ease:cubic-bezier(.2,0,0,1);--pad:clamp(14px,2.6vw,36px)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;color-scheme:dark;background:linear-gradient(#e8695f,#f7a88f 45%,#ffd9b8 62%,#1d5f63 62%);color:#fff;font:16px/1.5 Saira,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+body.play canvas{cursor:crosshair}
+[hidden]{display:none!important}
+h1,h2,.name,.big{font-family:"Saira Condensed",Saira,sans-serif;font-weight:800;line-height:1;margin:0}
+button{font:600 17px/1.2 Saira,sans-serif;color:#fff;background:var(--ink);border:0;border-radius:6px;min-height:46px;cursor:pointer;transition:background .12s,transform .12s var(--ease)}
+button:hover{background:#465155}button:active{transform:scale(.97)}
+button:focus-visible,input:focus-visible+span{outline:3px solid var(--sun);outline-offset:2px}
+button.hot{background:var(--hot);color:#1c0a07;font:800 25px/1 "Saira Condensed",Saira,sans-serif;min-height:58px}button.hot:hover{background:#ff7a66}
+svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2.2;vertical-align:middle}
+
+/* in the fight */
+#hud{position:fixed;inset:12px 12px auto;display:none;grid-template-columns:minmax(0,1fr) 46px 46px minmax(0,1fr);gap:8px;align-items:start;pointer-events:none}
+.play #hud{display:grid}
+.side{background:var(--ink);border-radius:6px;padding:9px 12px 11px}
+.side:last-child{text-align:right}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.side:last-child .row{flex-direction:row-reverse}
+.name{font-size:24px}
+.arms{font-size:14px;color:var(--mute)}.arms b{font-weight:600;color:#fff}.arms .gone{color:#ff9a8c;text-decoration:line-through}
+.bar{height:9px;background:#3b4447;border-radius:3px;overflow:hidden;margin-top:6px;display:flex}
+.side:last-child .bar{justify-content:flex-end}
+.bar i{display:block;height:100%;background:#fff;width:100%}
+.heat{height:17px}.heat i{background:#ff7a2f;width:0}
+.side.hot .heat{outline:2px solid var(--sun)}.side.hot .heat i{background:var(--sun)}
+#hud button{pointer-events:auto;padding:0}
+#say{position:fixed;width:max-content;left:50%;bottom:7%;transform:translateX(-50%);font-size:46px;text-align:center;opacity:0;transition:opacity .18s;pointer-events:none;color:var(--ink);background:var(--sun);padding:6px 18px;border-radius:4px;max-width:92vw}
+#say.on{opacity:1}#say small{display:block;font:600 16px/1.3 Saira,sans-serif}body:not(.play):not(.guest) #say{opacity:0}
+.tag{position:fixed;left:0;top:0;pointer-events:none;font-weight:600;font-size:17px;white-space:nowrap;background:var(--ink);padding:2px 9px;border-radius:4px}
+#touch{position:fixed;inset:auto 0 0;height:230px;display:none;pointer-events:none}
+.touch.play #touch{display:block}
+.touch #say{bottom:300px;font-size:24px}.touch #say small{font-size:14px}
+#stick{position:absolute;left:18px;bottom:22px;width:132px;height:132px;border-radius:50%;background:#1c2023aa;pointer-events:auto}
+#stick i{position:absolute;left:38px;top:38px;width:56px;height:56px;border-radius:50%;background:#fff}
+#touch button{position:absolute;width:74px;height:74px;border-radius:50%;pointer-events:auto;font-size:15px}
+#touch [data-k=gun]{right:16px;bottom:22px;width:92px;height:92px;background:var(--hot);color:#1c0a07}
+#touch [data-k=dash]{right:118px;bottom:16px}#touch [data-k=slam]{right:100px;bottom:98px}#touch [data-k=lance]{right:18px;bottom:124px}
+#touch [data-k=override]{right:92px;bottom:178px;height:44px;width:120px;border-radius:6px;background:var(--sun);color:var(--ink);display:none}
+.down #touch [data-k=override]{display:block}
+#touch [data-k=grab]{right:78px;bottom:204px;width:68px;height:68px}#touch [data-k=grab].ready{background:var(--sun);color:var(--ink)}.down #touch [data-k=grab],#touch [hidden]{display:none}
+.replay #say,.replay .bars,.replay #hud,.replay #touch,.replay .tag{visibility:hidden}.replay::after{content:'Tap to skip';position:fixed;left:0;right:0;bottom:max(20px,env(safe-area-inset-bottom));text-align:center;color:#fff;font:600 17px/1 Saira,sans-serif;text-shadow:0 1px 6px #000a;pointer-events:none}
+
+/* menus */
+.screen,.dock{display:none}
+.guest .screen{display:none!important}
+[data-screen=title] .screen[data-for~=title],[data-screen=how] .screen[data-for~=how],[data-screen=opts] .screen[data-for~=opts],[data-screen=paused] .screen[data-for~=paused],[data-screen=end] .screen[data-for~=end]{display:flex}
+:is([data-screen=you],[data-screen=foe],[data-screen=arena]) #pick{display:grid}
+:is([data-screen=you],[data-screen=foe]) .dock[data-for~=you],[data-screen=arena] .dock[data-for=arena]{display:grid}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}}
+@keyframes slab{from{transform:translateX(-60px);opacity:0}}
+@keyframes name{from{opacity:0;transform:translateX(-24px)}}
+.slab{position:fixed;inset:0 auto 0 0;width:min(560px,52vw);padding:var(--pad) calc(var(--pad) + 70px) var(--pad) var(--pad);background:var(--ink);clip-path:polygon(0 0,100% 0,calc(100% - 70px) 100%,0 100%);flex-direction:column;justify-content:center;gap:18px;overflow:auto;touch-action:pan-y;animation:slab .32s var(--ease)}
+.slab>*{animation:rise .34s var(--ease) both;flex:none}.slab>:nth-child(2){animation-delay:.05s}.slab>:nth-child(3){animation-delay:.1s}.slab>:nth-child(4){animation-delay:.15s}
+.slab p{margin:0;font-size:18px;color:#dfe5e6;max-width:34ch}
+.slab h2{font-size:clamp(46px,6vw,76px)}
+#mark span{display:block;width:max-content;font-size:clamp(96px,min(13vw,24vh),200px);line-height:.8;padding:.04em 0;letter-spacing:-.01em;--h:0%;--c:#ff7a2f;color:transparent;background:linear-gradient(90deg,var(--c) var(--h),#fff var(--h));-webkit-background-clip:text;background-clip:text}
+.stack{display:grid;gap:8px}.stack button:not(.hot),#modes button{background:var(--panel)}.stack button:hover:not(.hot){background:#465155}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mode{position:fixed;inset:0;pointer-events:none}.mode>*{pointer-events:auto}body:not(.guest) .mode{visibility:hidden}
+#play span{display:block;font:400 15px/1.3 Saira,sans-serif;margin-top:2px}#play{padding:8px}
+.opt{display:grid;grid-template-columns:130px minmax(0,1fr) 48px;gap:12px;align-items:center;min-height:46px;font-weight:600;font-size:18px}.opt fieldset{grid-column:2/-1;grid-template-columns:1fr 1fr}.opt output{font-weight:400;text-align:right;font-size:16px}.opt fieldset span{font-size:16px;font-weight:400}
+input[type=range]{width:100%;height:44px;accent-color:var(--sun);touch-action:none}
+.tick{cursor:pointer;position:relative}.tick span{display:inline;min-height:0;background:none!important;color:#fff!important;font-weight:600}.tick i{justify-self:start;width:64px;height:34px;border-radius:6px;background:var(--panel);position:relative}.tick i::after{content:"";position:absolute;left:4px;top:4px;width:26px;height:26px;border-radius:4px;background:var(--mute);transition:transform .15s var(--ease)}.tick :checked+i{background:var(--sun)}.tick :checked+i::after{transform:translateX(30px);background:var(--ink)}.tick :focus-visible+i{outline:3px solid #fff;outline-offset:2px}
+.pair [hidden]+button{grid-column:1/-1}
+#modes{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}#modes>:only-child{grid-column:1/-1}#modes button{text-align:left;padding:9px 14px}#modes b{display:block;font-size:19px}#modes span{font-size:14px;font-weight:400}
+#rules{margin:0;padding:0;list-style:none;display:grid;gap:10px}#rules b{color:var(--sun)}
+.keys{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 16px;margin:0;line-height:1.4}
+.keys dt{font-weight:600;color:var(--sun)}.keys dd{margin:0}
+#stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#stats div{font-size:14px;line-height:1.25;color:var(--mute)}#stats .big{font-size:42px;color:#fff;display:block}
+
+#pick{position:fixed;inset:0;grid-template:auto minmax(0,1fr) auto/minmax(270px,360px) minmax(0,1fr);pointer-events:none}
+#pick>*{pointer-events:auto}
+#pick>header{grid-column:1/-1;display:flex;gap:8px;padding:12px var(--pad) 0;animation:rise .3s var(--ease)}
+#back{width:46px;flex:none;height:56px}
+#steps{display:grid;grid-template-columns:repeat(3,minmax(0,200px));gap:8px;flex:1}
+#steps button{text-align:left;padding:5px 14px;height:56px;overflow:hidden;font:800 23px/1 "Saira Condensed",Saira,sans-serif;white-space:nowrap}
+#steps small{display:block;font:400 14px/1.35 Saira,sans-serif;color:var(--mute)}
+#steps [aria-current]{background:#fff;color:var(--ink)}#steps [aria-current] small{color:#4a5457}
+#info{padding:clamp(10px,3vh,34px) 0 0 var(--pad);align-self:start;pointer-events:none}
+#info h2{font-size:clamp(56px,min(7.4vw,14vh),112px);line-height:.88;animation:name .3s var(--ease)}
+#info p{margin:6px 0 0;font-size:18px;line-height:1.4}
+.reads{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;margin:16px 0 0;align-items:center;max-width:320px}
+.reads i{display:block;height:9px;background:#0005;border-radius:3px;overflow:hidden}.reads i::before{content:"";display:block;height:100%;background:#fff;transform-origin:0 0;transform:scaleX(var(--v));transition:transform .3s var(--ease)}
+#stage{position:relative;cursor:grab;touch-action:none}#stage:active{cursor:grabbing}
+#flip{position:absolute;left:0;bottom:14px;padding:0 20px}
+[data-screen=arena] :is(#flip){display:none}[data-screen=arena] #info{background:var(--ink);margin:12px 0 0 var(--pad);padding:12px 18px 14px;border-radius:6px;width:max-content;max-width:100%}[data-screen=arena] #info h2{font-size:52px}
+[data-screen=arena] #stage{pointer-events:none}
+.dock{grid-column:1/-1;background:var(--ink);padding:12px var(--pad) max(14px,env(safe-area-inset-bottom));gap:10px 16px;animation:rise .3s var(--ease)}
+.dock[data-for~=you]{grid-template-columns:minmax(0,1fr) 210px}
+#tabs{grid-column:1/-1;display:flex;gap:6px}#tabs button{flex:0 1 170px;background:none;color:var(--mute);min-height:44px;border-radius:6px;padding:0 8px}#tabs button:hover{color:#fff}
+#tabs [aria-pressed=true]{background:var(--panel);color:#fff}#tabs small{font-size:14px;font-weight:400}
+#grid{display:grid;grid-template-columns:repeat(var(--n,10),minmax(0,1fr));gap:6px}
+#grid button{padding:0 0 4px;font-size:14.5px;background:var(--panel);overflow:hidden;position:relative;animation:rise .26s var(--ease) both}
+#grid img{display:block;width:100%;height:clamp(44px,9.5vh,82px);object-fit:cover;margin-bottom:3px}
+#grid button[aria-pressed=true]{background:var(--sun);color:var(--ink);box-shadow:0 0 0 3px var(--sun)}
+#grid .won::after{content:"Won";position:absolute;right:3px;top:3px;font-size:12px;line-height:1;padding:3px 4px;border-radius:3px;background:#fff;color:var(--ink)}
+#next,#go{height:100%;padding:0 12px}
+.dock[data-for=arena]{grid-template-columns:minmax(0,1fr) minmax(250px,300px);grid-template-rows:1fr 1fr}
+#where{grid-row:1/3;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+#where button{padding:0 0 6px;background:var(--panel);overflow:hidden;font-size:18px}
+#where img{display:block;width:100%;height:clamp(60px,15vh,120px);object-fit:cover;margin-bottom:6px}
+#where [aria-pressed=true]{background:var(--sun);color:var(--ink);box-shadow:0 0 0 3px var(--sun)}
+fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;align-content:end}legend{padding:0 0 4px;font-weight:600}
+label input{position:absolute;opacity:0}
+label span{display:grid;place-items:center;min-height:46px;border-radius:6px;background:var(--panel);cursor:pointer}
+label input:checked+span{background:#fff;color:var(--ink);font-weight:600}
+
+/* the cut from the menu to the fight */
+#vs{position:fixed;inset:0;pointer-events:none;visibility:hidden}
+#vs div{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;font:800 clamp(64px,13vw,190px)/.85 "Saira Condensed",Saira,sans-serif;padding:0 6vw;transition:transform .3s var(--ease)}
+#vs small{font:600 20px/1.4 Saira,sans-serif}
+#vs div:first-child{clip-path:polygon(0 0,100% 0,0 100%);justify-content:flex-start;padding-top:9vh;transform:translate(-100%,-60%)}
+#vs div:last-child{clip-path:polygon(100% 0,100% 100%,0 100%);justify-content:flex-end;padding-bottom:9vh;text-align:right;transform:translate(100%,60%)}
+#vs.on{visibility:visible}#vs.shut div{transform:none!important}
+
+@media(max-width:700px),(max-aspect-ratio:1/1){
+#hud{inset:8px 8px auto;gap:5px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#hud button{grid-row:2;width:46px}#hud #mute{justify-self:end}#hud .side{grid-row:1}.arms{display:none}body:not(.touch) #say{font-size:34px}
+.slab{inset:auto 0 0;width:100%;max-height:100%;padding:44px 18px max(18px,env(safe-area-inset-bottom));clip-path:polygon(0 34px,100% 0,100% 100%,0 100%);gap:14px;justify-content:flex-start;animation-name:rise}
+.slab p{font-size:16px}#mark{display:flex;gap:.18em;font-size:clamp(70px,22.5vw,150px)}#mark span{font-size:inherit}
+.keys{font-size:15px}#rules{font-size:15px;line-height:1.4;gap:7px}
+#pick{grid-template:auto auto minmax(0,1fr) auto/minmax(0,1fr)}
+#pick>header{padding:8px 10px 0;gap:6px}#steps{gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}#steps button{padding:4px 9px;font-size:20px;height:50px;text-overflow:ellipsis}#back{height:50px}
+#info{padding:10px 14px 0;display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:0 14px;align-items:start}#info h2{font-size:54px}#info p{font-size:15px;margin:3px 0 0;grid-column:1}
+.reads{grid-column:2;grid-row:1/4;margin:4px 0 0;gap:5px 8px;font-size:14px;line-height:1.3}
+[data-screen=arena] #info{display:block;margin:10px 10px 0;padding:8px 14px 10px}[data-screen=arena] #info h2{font-size:36px}
+#flip{left:10px;bottom:10px}
+.dock,.dock[data-for~=you]{grid-template-columns:minmax(0,1fr);padding:8px 10px max(10px,env(safe-area-inset-bottom));gap:8px}
+#tabs{gap:4px}#tabs button{flex:1;padding:0 2px;line-height:1.15;font-size:15px}#tabs small{display:block;font-size:12.5px}
+#grid{--n:5!important;gap:5px}#grid button{font-size:13.5px;min-height:0}#grid img{height:clamp(36px,7vh,58px);margin-bottom:1px}
+#next,#go{height:54px;min-height:0}
+.dock[data-for=arena]{grid-template-columns:minmax(0,1fr);grid-template-rows:none}#where{grid-row:auto;gap:6px;grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}#where button{font-size:15px}#where img{height:52px;margin-bottom:4px}
+#vs div:first-child{padding-top:16vh}#vs div:last-child{padding-bottom:16vh}
+}
+@media(max-height:520px) and (min-aspect-ratio:1/1){
+.slab{gap:8px;justify-content:flex-start;padding-top:12px;padding-bottom:12px}#mark{display:flex;gap:.18em}#mark span{font-size:min(9vw,84px)}.slab p{font-size:15px}.slab h2{font-size:36px}button.hot{min-height:46px}
+#pick>header{padding-top:6px}#steps button,#back{height:46px;min-height:0;font-size:19px}#info{padding-top:6px}#info h2{font-size:44px}#info p{font-size:14px;margin:0}.reads{margin-top:5px;gap:2px 12px;font-size:14px}
+.dock{padding-top:4px;padding-bottom:8px;row-gap:4px}#tabs button{min-height:40px}#grid img{height:36px}#grid button{font:600 14.5px/1.2 "Saira Condensed",Saira,sans-serif}.slab{width:58vw}#where button{font:600 14px/1.15 "Saira Condensed",Saira,sans-serif}[data-for=paused]{gap:6px;padding-top:8px;padding-bottom:6px}[data-for=paused] h2{font-size:30px}[data-for=paused] .keys{font-size:13px;line-height:1.15;row-gap:0}[data-for=paused] button{min-height:42px}#grid{grid-template-columns:repeat(var(--n,10),minmax(54px,1fr));overflow-x:auto;touch-action:pan-x;padding:3px;margin:-3px}[data-for=title] p{display:none}#stats .big{font-size:30px}#stats div{font-size:13px}.stack{gap:6px}#where img{height:52px}.dock[data-for=arena]{grid-template-rows:auto auto}legend{display:none}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* forms */@keyframes now{50%{transform:scale(1.12);background:#fff}}.now #touch [data-k=change],.now #moves span:first-child{animation:now .22s infinite;box-shadow:0 0 0 5px #ffd23f}#moves{position:fixed;left:12px;bottom:12px;display:none;flex-wrap:wrap;gap:6px}.play:not(.touch) #moves{display:flex}#moves span{background:#1c2023;border-radius:4px;padding:4px 10px;font-size:15px}#moves b{color:#ffd23f;font-weight:600;margin-right:4px}#moves .off{opacity:.45}
+#say{bottom:11%}#away,#lock{position:fixed;left:0;top:0;pointer-events:none;display:none}.play :is(#away,#lock):not([hidden]){display:block}#away svg{width:44px;height:44px;fill:#ffd23f;stroke:#1c2023;stroke-width:1.5}
+#lock{width:74px;height:74px;border:3px solid #fff;border-radius:6px;clip-path:polygon(0 0,28% 0,28% 100%,72% 100%,72% 0,100% 0,100% 100%,0 100%)}#lock.on{border-color:#ff5b45}
+#touch button{line-height:1.1}#touch{height:264px}#touch [data-k=grab]{right:126px;bottom:176px}#touch [data-k=change]{right:14px;bottom:206px;width:104px;height:52px;border-radius:6px;background:#ffd23f;color:#1c2023;font-size:17px}body:not(.canform) #touch [data-k=change],.down #touch [data-k=change],.changed #touch [data-k=dash]{display:none}
+@media(max-height:520px) and (min-aspect-ratio:1/1){.touch #say{bottom:auto;top:100px;font-size:28px}#touch [data-k=change]{right:198px;bottom:22px}}
+</style>
+</head>
+<body data-screen="title">
+<canvas id="c"></canvas>
+<div id="hud">
+  <div class="side" id="pa"><div class="row"><span class="name"></span><span class="arms"></span></div><div class="bar hull"><i></i></div><div class="bar heat"><i></i></div></div>
+  <button id="mute" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12"/></svg></button>
+  <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  <div class="side" id="pb"><div class="row"><span class="name"></span><span class="arms"></span></div><div class="bar hull"><i></i></div><div class="bar heat"><i></i></div></div>
+</div>
+<div id="say" class="big" role="status"></div>
+<div id="touch"><div id="stick"><i></i></div><button data-k="gun">Fire</button><button data-k="dash">Dodge</button><button data-k="slam">Slam</button><button data-k="lance">Special</button><button data-k="grab" hidden>Grab</button><button data-k="change">Change</button><button data-k="override">Restart</button></div>
+
+<main>
+<section class="screen slab" data-for="title">
+  <h1 id="mark" aria-label="Heat Duel"><span>HEAT</span><span>DUEL</span></h1>
+  <p>Shoot, dodge or take a hit and you heat up. Fill the bar and you shut down.</p>
+  <nav class="stack">
+    <button id="play" class="hot">Duel<span id="duelN"></span></button>
+    <button id="quick">Random fight</button>
+    <div id="modes" hidden></div>
+    <div class="pair"><button id="how">How to play</button><button id="opts">Settings</button></div>
+  </nav>
+</section>
+
+<section class="screen" data-for="you foe arena" id="pick">
+  <header><button id="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <nav id="steps" aria-label="Steps"><button data-go="you"></button><button data-go="foe"></button><button data-go="arena"></button></nav></header>
+  <div id="info" aria-live="polite"></div>
+  <div id="stage"><button id="flip">Transform</button></div>
+  <div class="dock" data-for="you foe">
+    <div id="tabs" role="group" aria-label="Size"></div>
+    <div id="grid"></div>
+    <button id="next" class="hot"></button>
+  </div>
+  <div class="dock" data-for="arena">
+    <div id="where"></div>
+    <fieldset id="lv"><legend>Difficulty</legend>
+      <label><input type="radio" name="lv" id="lv-easy" value="easy"><span>Easy</span></label>
+      <label><input type="radio" name="lv" id="lv-normal" value="normal" checked><span>Normal</span></label>
+      <label><input type="radio" name="lv" id="lv-hard" value="hard"><span>Hard</span></label>
+    </fieldset>
+    <button id="go" class="hot">Fight</button>
+  </div>
+</section>
+
+<section class="screen slab" data-for="how">
+  <h2>How to play</h2>
+  <ol id="rules">
+    <li><b>Watch your heat.</b> Shooting, dodging and getting hit all fill the bar. At full you shut down and take nearly double damage.</li>
+    <li><b>Attack to cool down.</b> A slam that lands dumps heat. So does a dodge at the last moment.</li>
+    <li><b>Take it apart.</b> Shoot off an arm and its weapon goes too. Where the armour is gone, hits hurt more.</li>
+  </ol>
+  <dl class="keys"></dl>
+  <div class="stack"><button id="gotit" class="hot">Got it</button></div>
+</section>
+
+<section class="screen slab" data-for="opts">
+  <h2>Settings</h2>
+  <div class="opt"><label for="vol">Sound</label><input type="range" id="vol" min="0" max="100" step="5"><output id="volN" for="vol"></output></div>
+  <div class="opt"><span>Graphics</span><fieldset id="gfx" aria-label="Graphics"><label><input type="radio" name="gfx" id="q-high" value="high"><span>Sharp</span></label><label><input type="radio" name="gfx" id="q-low" value="low"><span>Fast</span></label></fieldset></div>
+  <label class="opt tick"><span>Screen shake</span><input type="checkbox" id="shake"><i></i></label>
+  <div class="stack"><button id="setdone" class="hot">Done</button><button id="wipe">Erase progress</button></div>
+</section>
+
+<section class="screen slab" data-for="paused">
+  <h2>Paused</h2>
+  <dl class="keys"></dl>
+  <div class="stack"><button id="resume" class="hot">Continue</button>
+    <div class="pair"><button id="restart">Start over</button><button id="pset">Settings</button></div><button id="quit">Change mechs</button></div>
+</section>
+
+<section class="screen slab" data-for="end">
+  <h2 id="title"></h2>
+  <p id="lead"></p>
+  <div id="stats"></div>
+  <div class="stack"><button id="again" class="hot">Rematch</button>
+    <div class="pair"><button id="fresh">New rival</button><button id="leave">Change mechs</button></div></div>
+</section>
+</main>
+<div id="moves"></div><div id="away" hidden><svg viewBox="0 0 24 24"><path d="M5 4l15 8-15 8 4-8z"/></svg></div><div id="lock" hidden></div>
+<div id="vs" aria-hidden="true"><div></div><div></div></div>
+<div id="person" class="tag" hidden>Person, 1.8 m</div>
+<script src="lib/three.min.js"></script>
+<script src="mechs.js"></script>
+<!-- plug-ins go here: arenas, forms, modes -->
+<script src="arenas.js"></script>
+<script src="forms.js"></script>
+<script src="freight.js"></script>
+<script src="modes/scrapper/yard.js"></script>
+<script>window.MODE_LIST = [
+  { id: 'scrapper', name: 'Scrapper run', note: 'Win, steal a part, repeat', files: ['modes/scrapper/run.css', ...['styles', 'run', 'fix', 'graft', 'run-view'].map(f => `modes/scrapper/${f}.js`)] },
+  { id: 'hunt', name: 'Giant hunt', note: 'Bring down a 100 to 130 m giant', files: ['modes/hunt/hunt.global.js'] }
+];</script>
+<script src="sim.js"></script>
+<script src="formview.js"></script>
+<script src="view.js"></script>
+</body>
+</html>
